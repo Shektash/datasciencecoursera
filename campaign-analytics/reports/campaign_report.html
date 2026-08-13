@@ -1,0 +1,232 @@
+<meta charset="utf-8">
+<title>Результаты рекламной кампании</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;  --surface: #fcfcfb;
+  --ink: #0b0b0b;   --ink-2: #52514e;  --muted: #898781;
+  --grid: #e1e0d9;  --axis: #c3c2b7;   --hairline: rgba(11,11,11,0.10);
+  --s-1: #2a78d6;   --s-2: #eb6834;
+  --good: #0ca30c;  --good-text: #006300;  --critical: #d03b3b;  --warning: #fab219;
+  --loss-bar: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19;
+    --ink: #ffffff;  --ink-2: #c3c2b7;  --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835;   --hairline: rgba(255,255,255,0.10);
+    --s-1: #3987e5;  --s-2: #d95926;
+    --good: #0ca30c; --good-text: #0ca30c; --critical: #d03b3b; --warning: #fab219;
+    --loss-bar: #e66767;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19;
+  --ink: #ffffff;  --ink-2: #c3c2b7;  --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835;   --hairline: rgba(255,255,255,0.10);
+  --s-1: #3987e5;  --s-2: #d95926;
+  --good: #0ca30c; --good-text: #0ca30c; --critical: #d03b3b; --warning: #fab219;
+  --loss-bar: #e66767;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 32px 20px 72px;
+  background: var(--page); color: var(--ink);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1080px; margin: 0 auto; }
+.sr-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+header.head { margin-bottom: 28px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.015em; }
+.sub { color: var(--ink-2); margin: 0; font-size: 14px; }
+.sub b { color: var(--ink); font-weight: 600; }
+.note-badge {
+  display: inline-block; margin-top: 14px; padding: 6px 12px;
+  border: 1px solid var(--hairline); border-radius: 999px;
+  background: var(--surface); color: var(--ink-2); font-size: 12.5px;
+}
+
+.card {
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: 14px; padding: 22px 24px; margin-bottom: 20px;
+}
+.card > h2 { font-size: 17px; margin: 0 0 4px; letter-spacing: -0.01em; }
+.card > .cap { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
+
+/* Карточки-плитки, а не ячейки одной сетки: при любом количестве метрик
+   не остаётся «сиротской» пустой ячейки в последнем ряду. */
+.tiles-block { margin-bottom: 20px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--hairline); border-radius: 12px; padding: 15px 17px 13px; }
+.tile-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+.tile-value { font-size: clamp(20px, 2.1vw, 25px); font-weight: 600; margin-top: 6px;
+  letter-spacing: -0.02em; white-space: nowrap; }
+.tile-value.is-negative { color: var(--critical); }
+.tile-foot { margin-top: 7px; min-height: 17px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.tiles-cap { color: var(--muted); font-size: 12.5px; margin: 10px 2px 0; }
+.delta { font-weight: 600; white-space: nowrap; }
+.delta.is-good { color: var(--good-text); }
+.delta.is-bad { color: var(--critical); }
+.note { color: var(--muted); font-weight: 400; }
+
+.chart-wrap { position: relative; width: 100%; }
+.chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.axis { stroke: var(--axis); stroke-width: 1; }
+.tick { fill: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.cat  { fill: var(--ink-2); font-size: 13px; }
+.series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.s-cost   { stroke: var(--s-2); }
+.s-revenue{ stroke: var(--s-1); }
+.endpoint { font-size: 12.5px; font-weight: 600; }
+text.endpoint.s-cost    { fill: var(--s-2); stroke: none; }
+text.endpoint.s-revenue { fill: var(--s-1); stroke: none; }
+circle.focus-dot { opacity: 0; stroke: var(--surface); stroke-width: 2; }
+circle.focus-dot.s-cost    { fill: var(--s-2); }
+circle.focus-dot.s-revenue { fill: var(--s-1); }
+.crosshair { stroke: var(--axis); stroke-width: 1; opacity: 0; }
+.is-hovering circle.focus-dot, .is-hovering .crosshair { opacity: 1; }
+
+.bar-ok   { fill: var(--s-1); }
+.bar-loss { fill: var(--loss-bar); }
+.bar-value { font-size: 13px; font-weight: 600; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.bar-value.is-loss { fill: var(--critical); }
+.ref { stroke: var(--ink-2); stroke-width: 1; }
+.ref-target { stroke: var(--muted); }
+.ref-label { fill: var(--muted); font-size: 11.5px; }
+.legend { display: flex; gap: 18px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
+.legend li { display: flex; align-items: center; gap: 7px; }
+.swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+
+.tooltip {
+  position: absolute; pointer-events: none; z-index: 5; min-width: 168px;
+  background: var(--surface); border: 1px solid var(--hairline); border-radius: 10px;
+  padding: 10px 12px; font-size: 12.5px; color: var(--ink);
+  box-shadow: 0 6px 24px rgba(0,0,0,0.14); transform: translate(-50%, -100%);
+}
+.tooltip[hidden] { display: none; }
+.tooltip .tt-date { font-weight: 600; margin-bottom: 6px; }
+.tooltip .tt-row { display: flex; justify-content: space-between; gap: 16px; font-variant-numeric: tabular-nums; }
+.tooltip .tt-row span:first-child { color: var(--ink-2); }
+
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 9px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--hairline); }
+thead th { color: var(--muted); font-weight: 500; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+tbody th, tfoot th { text-align: left; font-weight: 500; }
+tbody tr:hover td, tbody tr:hover th { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+tfoot th, tfoot td { font-weight: 600; border-bottom: none; border-top: 1px solid var(--axis); }
+td.is-loss { color: var(--critical); font-weight: 600; }
+tr.row-loss th[scope="row"] { color: var(--critical); }
+
+.findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.finding { display: flex; gap: 12px; align-items: flex-start; }
+.badge {
+  flex: none; width: 22px; height: 22px; border-radius: 50%; margin-top: 1px;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff;
+}
+.f-critical .badge { background: var(--critical); }
+.f-warning  .badge { background: var(--warning); color: #3a2a00; }
+.f-good     .badge { background: var(--good); }
+.f-info     .badge { background: var(--muted); }
+.finding-title { margin: 0 0 3px; font-weight: 600; }
+.finding-detail { margin: 0; color: var(--ink-2); font-size: 13.5px; }
+
+footer.foot { color: var(--muted); font-size: 12.5px; margin-top: 28px; }
+@media (max-width: 640px) {
+  h1 { font-size: 24px; }
+  .card { padding: 18px 16px; }
+}
+</style>
+<div class="page">
+<header class="head">
+  <h1>Результаты рекламной кампании</h1>
+  <p class="sub">Период: <b>14.07.2026 — 12.08.2026 (30 дн.)</b> · Источник: <b>data/sample_campaign.csv</b> · Точка безубыточности: <b>ROAS 2,22</b> (маржинальность 45 %) · Цель: <b>ROAS 2,60</b></p>
+  <div class="note-badge">Демо-данные: синтетический датасет для проверки скрипта, не реальная кампания</div>
+</header>
+
+<div class="tiles-block"><div class="tiles"><div class="tile"><div class="tile-label">Расход</div><div class="tile-value">8,9 млн ₽</div><div class="tile-foot"><span class="delta is-bad">↑&nbsp;9,2 %</span></div></div><div class="tile"><div class="tile-label">Доход</div><div class="tile-value">24,5 млн ₽</div><div class="tile-foot"><span class="delta is-good">↑&nbsp;7,6 %</span></div></div><div class="tile"><div class="tile-label">ROAS</div><div class="tile-value">2,75</div><div class="tile-foot"><span class="delta is-bad">↓&nbsp;1,4 %</span><span class="note">безубыточность 2,22</span></div></div><div class="tile"><div class="tile-label">ДРР</div><div class="tile-value">36,4 %</div><div class="tile-foot"><span class="note">доля расхода в доходе</span></div></div><div class="tile"><div class="tile-label">Валовая прибыль</div><div class="tile-value">2,1 млн ₽</div><div class="tile-foot"><span class="note">при маржинальности 45 %</span></div></div><div class="tile"><div class="tile-label">Конверсии</div><div class="tile-value">3 755</div><div class="tile-foot"><span class="delta is-good">↑&nbsp;8,1 %</span></div></div><div class="tile"><div class="tile-label">CPA</div><div class="tile-value">2 372 ₽</div><div class="tile-foot"><span class="delta is-bad">↑&nbsp;1,0 %</span></div></div><div class="tile"><div class="tile-label">Средний чек</div><div class="tile-value">6 522 ₽</div><div class="tile-foot"></div></div><div class="tile"><div class="tile-label">Клики</div><div class="tile-value">208 944</div><div class="tile-foot"><span class="note">CTR 0,56 %</span></div></div><div class="tile"><div class="tile-label">CPC</div><div class="tile-value">42,63 ₽</div><div class="tile-foot"><span class="delta is-good">↓&nbsp;1,4 %</span></div></div></div><p class="tiles-cap">↑ ↓ — изменение второй половины периода к первой; цвет показывает, лучше это или хуже для метрики.</p></div>
+
+<section class="card">
+  <h2>Выводы и рекомендации</h2>
+  <p class="cap">Сформированы правилами по фактическим цифрам таблицы ниже — проверьте на своих данных перед решением.</p>
+  <ul class="findings"><li class="finding f-good"><span class="badge" aria-hidden="true">✓</span><div><p class="finding-title"><span class="sr-word">Хорошо. </span>Итог периода: план по ROAS выполнен</p><p class="finding-detail">ROAS 2,75 при точке безубыточности 2,22. Валовая прибыль после рекламы: 2 113 579 ₽.</p></div></li><li class="finding f-critical"><span class="badge" aria-hidden="true">✕</span><div><p class="finding-title"><span class="sr-word">Критично. </span>2 кампании съедают бюджет впустую</p><p class="finding-detail">«РСЯ / Охват» (ROAS 0,63, 2 389 120 ₽), «VK / Таргет» (ROAS 1,18, 711 695 ₽). Суммарно 3 100 816 ₽ — 34,8 % бюджета — и минус 2 047 149 ₽ валовой прибыли. Начинать с «РСЯ / Охват»: отключить или пересобрать таргетинг и креативы.</p></div></li><li class="finding f-warning"><span class="badge" aria-hidden="true">!</span><div><p class="finding-title"><span class="sr-word">Внимание. </span>У точки безубыточности 2,22, но чуть ниже</p><p class="finding-detail">«Поиск / Категория» (1,98). Разрыв небольшой — отключать не нужно: сначала ставки, минус-слова, чистка неэффективных площадок и посадочные.</p></div></li><li class="finding f-warning"><span class="badge" aria-hidden="true">!</span><div><p class="finding-title"><span class="sr-word">Внимание. </span>Трафик идёт, а конверсии нет</p><p class="finding-detail">«РСЯ / Охват» (CR 0,3 %), «VK / Таргет» (CR 0,7 %) против 1,8 % в среднем. Обычно это нерелевантная аудитория или посадочная не под запрос, а не ставки.</p></div></li><li class="finding f-good"><span class="badge" aria-hidden="true">✓</span><div><p class="finding-title"><span class="sr-word">Хорошо. </span>«Поиск / Бренд» — лучшая экономика при 17,7 % бюджета</p><p class="finding-detail">ROAS 7,60, CPA 898 ₽ против 2,75 и 2 372 ₽ по аккаунту. Ближайший источник роста — увеличить долю бюджета здесь, шагами по 15–20 % с проверкой факта.</p></div></li><li class="finding f-info"><span class="badge" aria-hidden="true">i</span><div><p class="finding-title"><span class="sr-word">Справка. </span>Отключение убыточных кампаний даёт +2 047 149 ₽ валовой прибыли</p><p class="finding-detail">Прибыль периода выросла бы с 2 113 579 ₽ до 4 160 728 ₽ без единого дополнительного рубля в рекламу. Оценка верна, если конверсии этих кампаний не перетекут в оставшиеся, — проверьте пересечение аудиторий и брендовый спрос перед отключением.</p></div></li></ul>
+</section>
+
+<section class="card"><h2>Расход и доход по дням</h2><p class="cap">Обе метрики в одной валюте — одна шкала. Наведите курсор, чтобы увидеть день целиком.</p><div class="chart-wrap" id="lc-wrap"><svg viewBox="0 0 900 320" role="img" aria-label="Расход и доход по дням" class="chart-svg" preserveAspectRatio="xMidYMid meet"><line class="grid" x1="66" y1="280.0" x2="796" y2="280.0"/><text class="tick" x="56" y="284.0" text-anchor="end">0 ₽</text><line class="grid" x1="66" y1="214.5" x2="796" y2="214.5"/><text class="tick" x="56" y="218.5" text-anchor="end">300 тыс. ₽</text><line class="grid" x1="66" y1="149.0" x2="796" y2="149.0"/><text class="tick" x="56" y="153.0" text-anchor="end">600 тыс. ₽</text><line class="grid" x1="66" y1="83.5" x2="796" y2="83.5"/><text class="tick" x="56" y="87.5" text-anchor="end">900 тыс. ₽</text><line class="grid" x1="66" y1="18.0" x2="796" y2="18.0"/><text class="tick" x="56" y="22.0" text-anchor="end">1,2 млн ₽</text><text class="tick" x="66.0" y="302" text-anchor="middle">14.07</text><text class="tick" x="191.9" y="302" text-anchor="middle">19.07</text><text class="tick" x="317.7" y="302" text-anchor="middle">24.07</text><text class="tick" x="443.6" y="302" text-anchor="middle">29.07</text><text class="tick" x="569.4" y="302" text-anchor="middle">03.08</text><text class="tick" x="695.3" y="302" text-anchor="middle">08.08</text><text class="tick" x="796.0" y="302" text-anchor="middle">12.08</text><line class="axis" x1="66" y1="280" x2="796" y2="280"/><polyline class="series s-cost" points="66.0,211.1 91.2,214.7 116.3,215.8 141.5,209.5 166.7,227.3 191.9,233.7 217.0,219.4 242.2,217.3 267.4,222.5 292.6,211.3 317.7,212.3 342.9,222.9 368.1,226.2 393.2,216.6 418.4,210.0 443.6,215.1 468.8,209.5 493.9,216.0 519.1,230.4 544.3,218.6 569.4,210.9 594.6,208.5 619.8,205.7 645.0,203.7 670.1,213.3 695.3,221.6 720.5,219.2 745.7,202.9 770.8,207.4 796.0,202.0"/><text class="endpoint s-cost" x="806" y="206.0">Расход</text><polyline class="series s-revenue" points="66.0,97.3 91.2,76.8 116.3,80.9 141.5,76.2 166.7,181.5 191.9,183.0 217.0,102.3 242.2,91.1 267.4,127.0 292.6,84.0 317.7,86.5 342.9,132.4 368.1,144.6 393.2,93.9 418.4,67.3 443.6,81.8 468.8,117.7 493.9,104.5 519.1,178.5 544.3,125.3 569.4,69.2 594.6,81.1 619.8,33.8 645.0,41.8 670.1,75.7 695.3,159.0 720.5,126.6 745.7,101.5 770.8,67.9 796.0,63.7"/><text class="endpoint s-revenue" x="806" y="67.7">Доход</text><line class="crosshair" id="lc-cross" x1="0" y1="18" x2="0" y2="280"/><circle class="focus-dot s-cost" id="lc-dot-cost" r="4"/><circle class="focus-dot s-revenue" id="lc-dot-revenue" r="4"/><rect id="lc-hit" x="66" y="18" width="730" height="262" fill="transparent"/></svg><div class="tooltip" id="lc-tip" hidden></div></div><script id="lc-data" type="application/json">{"padL": 66, "plotW": 730, "count": 30, "points": [{"date": "14.07.2026", "x": 66.0, "yCost": 211.1, "yRevenue": 97.3, "cost": "315 626 ₽", "revenue": "836 941 ₽", "roas": "2,65", "conversions": "127"}, {"date": "15.07.2026", "x": 91.2, "yCost": 214.7, "yRevenue": 76.8, "cost": "299 219 ₽", "revenue": "930 863 ₽", "roas": "3,11", "conversions": "144"}, {"date": "16.07.2026", "x": 116.3, "yCost": 215.8, "yRevenue": 80.9, "cost": "294 055 ₽", "revenue": "911 772 ₽", "roas": "3,10", "conversions": "137"}, {"date": "17.07.2026", "x": 141.5, "yCost": 209.5, "yRevenue": 76.2, "cost": "323 081 ₽", "revenue": "933 533 ₽", "roas": "2,89", "conversions": "145"}, {"date": "18.07.2026", "x": 166.7, "yCost": 227.3, "yRevenue": 181.5, "cost": "241 254 ₽", "revenue": "451 171 ₽", "roas": "1,87", "conversions": "68"}, {"date": "19.07.2026", "x": 191.9, "yCost": 233.7, "yRevenue": 183.0, "cost": "211 952 ₽", "revenue": "444 146 ₽", "roas": "2,10", "conversions": "69"}, {"date": "20.07.2026", "x": 217.0, "yCost": 219.4, "yRevenue": 102.3, "cost": "277 670 ₽", "revenue": "814 008 ₽", "roas": "2,93", "conversions": "122"}, {"date": "21.07.2026", "x": 242.2, "yCost": 217.3, "yRevenue": 91.1, "cost": "287 080 ₽", "revenue": "865 145 ₽", "roas": "3,01", "conversions": "135"}, {"date": "22.07.2026", "x": 267.4, "yCost": 222.5, "yRevenue": 127.0, "cost": "263 546 ₽", "revenue": "700 992 ₽", "roas": "2,66", "conversions": "107"}, {"date": "23.07.2026", "x": 292.6, "yCost": 211.3, "yRevenue": 84.0, "cost": "314 802 ₽", "revenue": "897 740 ₽", "roas": "2,85", "conversions": "138"}, {"date": "24.07.2026", "x": 317.7, "yCost": 212.3, "yRevenue": 86.5, "cost": "310 068 ₽", "revenue": "886 177 ₽", "roas": "2,86", "conversions": "136"}, {"date": "25.07.2026", "x": 342.9, "yCost": 222.9, "yRevenue": 132.4, "cost": "261 489 ₽", "revenue": "676 143 ₽", "roas": "2,59", "conversions": "103"}, {"date": "26.07.2026", "x": 368.1, "yCost": 226.2, "yRevenue": 144.6, "cost": "246 430 ₽", "revenue": "619 987 ₽", "roas": "2,52", "conversions": "92"}, {"date": "27.07.2026", "x": 393.2, "yCost": 216.6, "yRevenue": 93.9, "cost": "290 452 ₽", "revenue": "852 382 ₽", "roas": "2,93", "conversions": "133"}, {"date": "28.07.2026", "x": 418.4, "yCost": 210.0, "yRevenue": 67.3, "cost": "320 714 ₽", "revenue": "974 112 ₽", "roas": "3,04", "conversions": "148"}, {"date": "29.07.2026", "x": 443.6, "yCost": 215.1, "yRevenue": 81.8, "cost": "297 449 ₽", "revenue": "907 799 ₽", "roas": "3,05", "conversions": "139"}, {"date": "30.07.2026", "x": 468.8, "yCost": 209.5, "yRevenue": 117.7, "cost": "323 055 ₽", "revenue": "743 408 ₽", "roas": "2,30", "conversions": "113"}, {"date": "31.07.2026", "x": 493.9, "yCost": 216.0, "yRevenue": 104.5, "cost": "292 949 ₽", "revenue": "803 727 ₽", "roas": "2,74", "conversions": "123"}, {"date": "01.08.2026", "x": 519.1, "yCost": 230.4, "yRevenue": 178.5, "cost": "227 010 ₽", "revenue": "465 114 ₽", "roas": "2,05", "conversions": "72"}, {"date": "02.08.2026", "x": 544.3, "yCost": 218.6, "yRevenue": 125.3, "cost": "281 288 ₽", "revenue": "708 673 ₽", "roas": "2,52", "conversions": "110"}, {"date": "03.08.2026", "x": 569.4, "yCost": 210.9, "yRevenue": 69.2, "cost": "316 376 ₽", "revenue": "965 705 ₽", "roas": "3,05", "conversions": "143"}, {"date": "04.08.2026", "x": 594.6, "yCost": 208.5, "yRevenue": 81.1, "cost": "327 525 ₽", "revenue": "910 827 ₽", "roas": "2,78", "conversions": "141"}, {"date": "05.08.2026", "x": 619.8, "yCost": 205.7, "yRevenue": 33.8, "cost": "340 531 ₽", "revenue": "1 127 647 ₽", "roas": "3,31", "conversions": "173"}, {"date": "06.08.2026", "x": 645.0, "yCost": 203.7, "yRevenue": 41.8, "cost": "349 555 ₽", "revenue": "1 091 180 ₽", "roas": "3,12", "conversions": "167"}, {"date": "07.08.2026", "x": 670.1, "yCost": 213.3, "yRevenue": 75.7, "cost": "305 453 ₽", "revenue": "935 826 ₽", "roas": "3,06", "conversions": "144"}, {"date": "08.08.2026", "x": 695.3, "yCost": 221.6, "yRevenue": 159.0, "cost": "267 415 ₽", "revenue": "554 289 ₽", "roas": "2,07", "conversions": "90"}, {"date": "09.08.2026", "x": 720.5, "yCost": 219.2, "yRevenue": 126.6, "cost": "278 292 ₽", "revenue": "702 539 ₽", "roas": "2,52", "conversions": "106"}, {"date": "10.08.2026", "x": 745.7, "yCost": 202.9, "yRevenue": 101.5, "cost": "353 207 ₽", "revenue": "817 495 ₽", "roas": "2,31", "conversions": "130"}, {"date": "11.08.2026", "x": 770.8, "yCost": 207.4, "yRevenue": 67.9, "cost": "332 529 ₽", "revenue": "971 377 ₽", "roas": "2,92", "conversions": "147"}, {"date": "12.08.2026", "x": 796.0, "yCost": 202.0, "yRevenue": 63.7, "cost": "357 434 ₽", "revenue": "990 577 ₽", "roas": "2,77", "conversions": "153"}]}</script><ul class="legend"><li><span class="swatch" style="background:var(--s-2)"></span>Расход</li><li><span class="swatch" style="background:var(--s-1)"></span>Доход</li></ul></section>
+<section class="card"><h2>ROAS по кампаниям</h2><p class="cap">Красным (✕) — кампании ниже точки безубыточности 2,22: каждый вложенный рубль возвращается неполностью.</p><div class="chart-wrap"><svg viewBox="0 0 900 262" role="img" aria-label="ROAS по кампаниям" class="chart-svg" preserveAspectRatio="xMidYMid meet"><line class="grid" x1="200.0" y1="18" x2="200.0" y2="236"/><text class="tick" x="200.0" y="254" text-anchor="middle">0,00</text><line class="grid" x1="359.0" y1="18" x2="359.0" y2="236"/><text class="tick" x="359.0" y="254" text-anchor="middle">2,00</text><line class="grid" x1="518.0" y1="18" x2="518.0" y2="236"/><text class="tick" x="518.0" y="254" text-anchor="middle">4,00</text><line class="grid" x1="677.0" y1="18" x2="677.0" y2="236"/><text class="tick" x="677.0" y="254" text-anchor="middle">6,00</text><line class="grid" x1="836.0" y1="18" x2="836.0" y2="236"/><text class="tick" x="836.0" y="254" text-anchor="middle">8,00</text><text class="cat" x="186" y="45.0" text-anchor="end">Поиск / Бренд</text><path class="bar bar-ok" d="M200.0,26.0 H800.5 A4.0,4.0 0 0 1 804.5,30.0 V52.0 A4.0,4.0 0 0 1 800.5,56.0 H200.0 Z"><title>Поиск / Бренд: 7,60, расход 1 572 893 ₽</title></path><text class="bar-value " x="814.5" y="45.0">7,60</text><text class="cat" x="186" y="87.0" text-anchor="end">РСЯ / Ретаргетинг</text><path class="bar bar-ok" d="M200.0,68.0 H557.8 A4.0,4.0 0 0 1 561.8,72.0 V94.0 A4.0,4.0 0 0 1 557.8,98.0 H200.0 Z"><title>РСЯ / Ретаргетинг: 4,55, расход 707 578 ₽</title></path><text class="bar-value " x="571.8" y="87.0">4,55</text><text class="cat" x="186" y="129.0" text-anchor="end">Поиск / Категория</text><path class="bar bar-loss" d="M200.0,110.0 H353.1 A4.0,4.0 0 0 1 357.1,114.0 V136.0 A4.0,4.0 0 0 1 353.1,140.0 H200.0 Z"><title>Поиск / Категория: 1,98, расход 3 526 218 ₽</title></path><text class="bar-value is-loss" x="367.1" y="129.0">✕ 1,98</text><text class="cat" x="186" y="171.0" text-anchor="end">VK / Таргет</text><path class="bar bar-loss" d="M200.0,152.0 H290.1 A4.0,4.0 0 0 1 294.1,156.0 V178.0 A4.0,4.0 0 0 1 290.1,182.0 H200.0 Z"><title>VK / Таргет: 1,18, расход 711 695 ₽</title></path><text class="bar-value is-loss" x="304.1" y="171.0">✕ 1,18</text><text class="cat" x="186" y="213.0" text-anchor="end">РСЯ / Охват</text><path class="bar bar-loss" d="M200.0,194.0 H245.9 A4.0,4.0 0 0 1 249.9,198.0 V220.0 A4.0,4.0 0 0 1 245.9,224.0 H200.0 Z"><title>РСЯ / Охват: 0,63, расход 2 389 120 ₽</title></path><text class="bar-value is-loss" x="259.9" y="213.0">✕ 0,63</text><line class="ref" x1="376.7" y1="12" x2="376.7" y2="236"/><text class="ref-label" x="382.7" y="8">безубыточность 2,22</text><line class="ref ref-target" x1="406.7" y1="12" x2="406.7" y2="236"/><text class="ref-label" x="412.7" y="22">цель 2,60</text></svg></div></section>
+
+<section class="card">
+  <h2>Разбивка по кампаниям</h2>
+  <p class="cap">Полные значения всех метрик — то же, что на графиках, но числами.</p>
+  <div class="table-scroll"><table><thead><tr><th>Кампания</th><th>Расход</th><th>Доля</th><th>Доход</th><th>ROAS</th><th>Конверсии</th><th>CPA</th><th>Показы</th><th>Клики</th><th>CTR</th><th>CPC</th><th>CR</th></tr></thead><tbody><tr class="row-loss"><th scope="row">Поиск / Категория</th><td>3 526 218 ₽</td><td>39,6 %</td><td>6 969 712 ₽</td><td class="is-loss">✕ 1,98</td><td>1 137</td><td>3 101 ₽</td><td>979 531</td><td>39 859</td><td>4,07 %</td><td>88,47 ₽</td><td>2,85 %</td></tr><tr class="row-loss"><th scope="row">РСЯ / Охват</th><td>2 389 120 ₽</td><td>26,8 %</td><td>1 499 161 ₽</td><td class="is-loss">✕ 0,63</td><td>282</td><td>8 472 ₽</td><td>29 198 437</td><td>90 669</td><td>0,31 %</td><td>26,35 ₽</td><td>0,31 %</td></tr><tr><th scope="row">Поиск / Бренд</th><td>1 572 893 ₽</td><td>17,7 %</td><td>11 959 604 ₽</td><td class="">7,60</td><td>1 751</td><td>898 ₽</td><td>354 126</td><td>34 765</td><td>9,82 %</td><td>45,24 ₽</td><td>5,04 %</td></tr><tr class="row-loss"><th scope="row">VK / Таргет</th><td>711 695 ₽</td><td>8,0 %</td><td>842 321 ₽</td><td class="is-loss">✕ 1,18</td><td>149</td><td>4 776 ₽</td><td>3 920 159</td><td>22 826</td><td>0,58 %</td><td>31,18 ₽</td><td>0,65 %</td></tr><tr><th scope="row">РСЯ / Ретаргетинг</th><td>707 578 ₽</td><td>7,9 %</td><td>3 220 499 ₽</td><td class="">4,55</td><td>436</td><td>1 623 ₽</td><td>2 970 930</td><td>20 825</td><td>0,70 %</td><td>33,98 ₽</td><td>2,09 %</td></tr></tbody><tfoot><tr><th scope="row">Итого</th><td>8 907 504 ₽</td><td>100,0 %</td><td>24 491 296 ₽</td><td class="">2,75</td><td>3 755</td><td>2 372 ₽</td><td>37 423 183</td><td>208 944</td><td>0,56 %</td><td>42,63 ₽</td><td>1,80 %</td></tr></tfoot></table></div>
+</section>
+
+<section class="card"><h2>Разбивка по каналам</h2><p class="cap">Тот же период, срез по площадкам.</p><div class="table-scroll"><table><thead><tr><th>Канал</th><th>Расход</th><th>Доля</th><th>Доход</th><th>ROAS</th><th>Конверсии</th><th>CPA</th><th>Показы</th><th>Клики</th><th>CTR</th><th>CPC</th><th>CR</th></tr></thead><tbody><tr><th scope="row">Яндекс.Директ</th><td>8 195 809 ₽</td><td>92,0 %</td><td>23 648 975 ₽</td><td class="">2,89</td><td>3 606</td><td>2 273 ₽</td><td>33 503 024</td><td>186 118</td><td>0,56 %</td><td>44,04 ₽</td><td>1,94 %</td></tr><tr class="row-loss"><th scope="row">VK Реклама</th><td>711 695 ₽</td><td>8,0 %</td><td>842 321 ₽</td><td class="is-loss">✕ 1,18</td><td>149</td><td>4 776 ₽</td><td>3 920 159</td><td>22 826</td><td>0,58 %</td><td>31,18 ₽</td><td>0,65 %</td></tr></tbody><tfoot><tr><th scope="row">Итого</th><td>8 907 504 ₽</td><td>100,0 %</td><td>24 491 296 ₽</td><td class="">2,75</td><td>3 755</td><td>2 372 ₽</td><td>37 423 183</td><td>208 944</td><td>0,56 %</td><td>42,63 ₽</td><td>1,80 %</td></tr></tfoot></table></div></section>
+
+<footer class="foot">
+  Отчёт собран скриптом <code>campaign-analytics/analyze_campaign.py</code> из файла
+  <code>data/sample_campaign.csv</code> (150 строк). ROAS = доход / расход; ДРР = расход / доход; валовая прибыль = доход × маржинальность − расход.
+</footer>
+</div>
+<script>
+(function () {
+  var el = document.getElementById('lc-data');
+  if (!el) return;
+  var data = JSON.parse(el.textContent);
+  var wrap = document.getElementById('lc-wrap');
+  var hit = document.getElementById('lc-hit');
+  var svg = wrap.querySelector('svg');
+  var cross = document.getElementById('lc-cross');
+  var dotCost = document.getElementById('lc-dot-cost');
+  var dotRev = document.getElementById('lc-dot-revenue');
+  var tip = document.getElementById('lc-tip');
+  var vbWidth = svg.viewBox.baseVal.width;
+  var vbHeight = svg.viewBox.baseVal.height;
+
+  function show(index) {
+    var p = data.points[index];
+    if (!p) return;
+    wrap.classList.add('is-hovering');
+    cross.setAttribute('x1', p.x); cross.setAttribute('x2', p.x);
+    dotCost.setAttribute('cx', p.x); dotCost.setAttribute('cy', p.yCost);
+    dotRev.setAttribute('cx', p.x); dotRev.setAttribute('cy', p.yRevenue);
+    tip.innerHTML =
+      '<div class="tt-date">' + p.date + '</div>' +
+      '<div class="tt-row"><span>Расход</span><span>' + p.cost + '</span></div>' +
+      '<div class="tt-row"><span>Доход</span><span>' + p.revenue + '</span></div>' +
+      '<div class="tt-row"><span>ROAS</span><span>' + p.roas + '</span></div>' +
+      '<div class="tt-row"><span>Конверсии</span><span>' + p.conversions + '</span></div>';
+    tip.hidden = false;
+    var box = svg.getBoundingClientRect();
+    var scaleX = box.width / vbWidth;
+    var top = Math.min(p.yCost, p.yRevenue) * (box.height / vbHeight);
+    tip.style.left = (p.x * scaleX) + 'px';
+    tip.style.top = Math.max(top - 14, 8) + 'px';
+  }
+
+  function hide() {
+    wrap.classList.remove('is-hovering');
+    tip.hidden = true;
+  }
+
+  function indexFromClientX(clientX) {
+    var box = svg.getBoundingClientRect();
+    var xInView = (clientX - box.left) * (vbWidth / box.width);
+    var ratio = (xInView - data.padL) / data.plotW;
+    var i = Math.round(ratio * (data.count - 1));
+    return Math.max(0, Math.min(data.count - 1, i));
+  }
+
+  hit.addEventListener('mousemove', function (e) { show(indexFromClientX(e.clientX)); });
+  hit.addEventListener('mouseleave', hide);
+  hit.addEventListener('touchstart', function (e) { show(indexFromClientX(e.touches[0].clientX)); }, { passive: true });
+  hit.addEventListener('touchmove', function (e) { show(indexFromClientX(e.touches[0].clientX)); }, { passive: true });
+  hit.addEventListener('touchend', hide);
+})();
+</script>
