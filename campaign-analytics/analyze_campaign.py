@@ -1315,8 +1315,16 @@ def render_html(ctx: dict) -> str:
         else "CPA = расход / конверсии; CPC = расход / клики; CR = конверсии / клики."
     )
 
+    # Период в заголовке вкладки: отчётов обычно много, и различать их
+    # по датам удобнее, чем по одинаковому названию.
+    days_span = ""
+    if days:
+        first_day = datetime.strptime(days[0].label, "%Y-%m-%d").strftime("%d.%m")
+        last_day = datetime.strptime(days[-1].label, "%Y-%m-%d").strftime("%d.%m.%Y")
+        days_span = f", {first_day} — {last_day}"
+
     return f"""<meta charset="utf-8">
-<title>Результаты рекламной кампании</title>
+<title>Результаты кампаний{esc(days_span)}</title>
 <style>{HTML_STYLE}</style>
 <div class="page">
 <header class="head">
